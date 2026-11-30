@@ -13,7 +13,7 @@ import (
 	"github.com/KogenAI/kogen-coordinator/project"
 )
 
-// The tests here run the repository's own Cucumber 13.3.0 and Quint 0.33.0 on tiny
+// The tests here run the repository's own Cucumber 13.3.0 and Quint 0.34.0 on tiny
 // fixtures (npm ci in testdata/tools/cucumber and testdata/tools/quint installs them).
 
 const realSteps = `const {Then} = require('@cucumber/cucumber');

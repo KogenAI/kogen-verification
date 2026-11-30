@@ -1,0 +1,1 @@
+{"deferred":"The correct implementation spans the Quint 0.34.0 pin with npm lockfile regeneration, a new verify source file with the replay API and a project-check test; the acceptance scenarios already include the missing-path and wrong-implementation controls and the step observer has good/bad controls."}
