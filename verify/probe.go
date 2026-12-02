@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"os/exec"
@@ -223,7 +224,7 @@ type Probe struct {
 	// is bound to; the result's InputChanges names those the command replaced, removed or
 	// re-moded in its copy, so final declared evidence cannot qualify other bytes.
 	Inputs map[string]string
-	Log    Logger // receives the probe sweep event, when set
+	Log    Logger // receives sweep and cleanup failure events, when set
 	Tools  Tools  // KOGEN_NODE, KOGEN_QUINT and KOGEN_CUCUMBER for the command, when set
 }
 
@@ -252,7 +253,7 @@ func (pr Probe) Run(ctx context.Context, s *sys.Session) (ProbeResult, error) {
 	if err != nil {
 		return ProbeResult{}, err
 	}
-	defer os.RemoveAll(home)
+	defer removeProbeHome(home, pr.Log)
 	runTmp, err := os.MkdirTemp("", "kogen-probe-tmp-")
 	if err != nil {
 		return ProbeResult{}, err
@@ -352,6 +353,27 @@ func (pr Probe) Run(ctx context.Context, s *sys.Session) (ProbeResult, error) {
 		observer(ProbeObservation{Command: pr.Command, Scratch: scratch, Deadline: deadline, Group: group, Result: result})
 	}
 	return result, nil
+}
+
+// removeProbeHome runs on return, after any probe processes have been settled.
+func removeProbeHome(home string, log Logger) {
+	if os.RemoveAll(home) == nil {
+		return
+	}
+	// Read-only module directories can prevent unlinking their entries. WalkDir
+	// visits real directories before reading them and does not follow symlinks.
+	// Repair what we can; the retry determines whether anything was left behind.
+	_ = filepath.WalkDir(home, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.IsDir() {
+			if info, err := entry.Info(); err == nil && info.Mode()&0o700 != 0o700 {
+				_ = os.Chmod(path, info.Mode()|0o700)
+			}
+		}
+		return nil
+	})
+	if err := os.RemoveAll(home); err != nil {
+		logEvent(log, map[string]any{"event": "probe_home_cleanup_failed", "path": home, "error": err.Error()})
+	}
 }
 
 // probeEnvKeys are the only caller variables a probe inherits besides PATH and locale:

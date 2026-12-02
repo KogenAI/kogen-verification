@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -505,6 +506,114 @@ func TestShapeProbeMinimalEnvironmentHomeIsRemovedOnEveryReturn(t *testing.T) {
 		t.Fatalf("err = %v, want the caller's interrupt", err)
 	}
 	requireNoLeftovers(t, tmp)
+}
+
+func TestProbeRemovesHomeWithReadOnlyModule(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		deny   bool
+	}{
+		{"success", 0, false},
+		{"nonzero exit", 23, false},
+		{"parent denies removal", 23, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.deny && os.Geteuid() == 0 {
+				t.Skip("parent permission denial requires an unprivileged user")
+			}
+			tmp := isolateTmp(t)
+			root, cache := t.TempDir(), t.TempDir()
+			write := func(path, content string, mode os.FileMode) {
+				t.Helper()
+				if err := os.WriteFile(path, []byte(content), mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			chmod := func(path string, mode os.FileMode) {
+				t.Helper()
+				if err := os.Chmod(path, mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			keep := filepath.Join(cache, "keep")
+			write(keep, "caller", 0o444)
+			chmod(cache, 0o555)
+			const module = "go/pkg/mod/example.org/m@v1.0.0"
+			t.Cleanup(func() {
+				chmod(tmp, 0o700)
+				chmod(cache, 0o700)
+				for _, home := range leftovers(t, tmp, "kogen-probe-home-") {
+					path := filepath.Join(tmp, home, module)
+					if err := os.Chmod(path, 0o700); err != nil && !os.IsNotExist(err) {
+						t.Error(err)
+					}
+				}
+			})
+			write(filepath.Join(root, "input"), "before", 0o600)
+			command := `set -eu
+printf '%s' "$HOME" > "${HOME%/*}/observed-home"
+m="$HOME/` + module + `"
+mkdir -p "$m"
+printf generated > "$m/generated"
+ln -s "$GOMODCACHE" "$m/cache"
+chmod 0555 "$m"
+printf after > input
+`
+			if tc.deny {
+				command += "chmod 0555 \"${HOME%/*}\"\n"
+			}
+			command += "echo 'command complete'\nexit " + strconv.Itoa(tc.status)
+			log := &sweepLog{}
+			p := Probe{Root: root, Command: command, Log: log, Inputs: map[string]string{"input": sha("before")}}
+			s := sys.NewWith(append(testEnv(), "GOMODCACHE="+cache), root)
+			r, err := p.Run(context.Background(), s)
+			if err != nil || r.Status != tc.status || r.TimedOut || r.Output != "command complete\n" {
+				t.Fatalf("probe result %+v, error %v", r, err)
+			}
+			eqSlice(t, "changed inputs", r.InputChanges, []string{"input"})
+			observed, err := os.ReadFile(filepath.Join(tmp, "observed-home"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			home := string(observed)
+			eq(t, "home parent", filepath.Dir(home), tmp)
+			data, err := os.ReadFile(keep)
+			if err != nil || string(data) != "caller" {
+				t.Fatalf("caller cache data = %q, error %v", data, err)
+			}
+			checkMode := func(path string, mode os.FileMode) {
+				t.Helper()
+				st, err := os.Stat(path)
+				if err != nil || st.Mode().Perm() != mode {
+					t.Fatalf("stat %s = %v, error %v; want mode %o", path, st, err, mode)
+				}
+			}
+			checkMode(cache, 0o555)
+			checkMode(keep, 0o444)
+			_, statErr := os.Lstat(home)
+			if !tc.deny {
+				if !os.IsNotExist(statErr) {
+					t.Fatalf("owned home %s not removed: %v", home, statErr)
+				}
+				if len(log.events) != 1 || log.events[0]["event"] != "step_sweep" {
+					t.Fatalf("unexpected logs on successful cleanup: %v", log.events)
+				}
+				return
+			}
+			if statErr != nil {
+				t.Fatalf("denied home %s should remain: %v", home, statErr)
+			}
+			checkMode(tmp, 0o555)
+			for _, event := range log.events {
+				message, _ := event["error"].(string)
+				if event["path"] == home && (strings.Contains(message, "permission denied") || strings.Contains(message, "operation not permitted")) {
+					return
+				}
+			}
+			t.Fatalf("missing permission diagnostic for %s: %v", home, log.events)
+		})
+	}
 }
 
 // A caller already interrupted must not launch even a quick probe command.
