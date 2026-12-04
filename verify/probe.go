@@ -436,9 +436,14 @@ func privateHexHome(s *sys.Session) (string, error) {
 // locale, toolchain locations and Go caches, the caller's Mix home when it exists, HEX_HOME as the probe's
 // private Hex directory when hexHome is set, the caller's effective mise data directory, TMPDIR as the
 // probe's private temporary directory, MISE_TRUSTED_CONFIG_PATHS naming the scratch copy and that
-// temporary directory (then the caller's value after a colon, when it has one), and HOME set to the
-// probe's private empty home. Nothing else the caller has set (credentials, tokens, shell startup or tool option selectors)
-// is passed on.
+// temporary directory (then the caller's value after a colon, when it has one), MISE_CEILING_PATHS
+// naming the directories that hold them, and HOME set to the probe's private empty home. Nothing
+// else the caller has set (credentials, tokens, shell startup or tool option selectors) is passed on.
+//
+// The ceiling keeps mise from reading configuration above the scratch copy and that temporary
+// directory. When the system temporary directory is under the caller's home, the caller's
+// ~/.config/mise/config.toml is an ancestor of the scratch copy; with HOME private, mise would
+// take it for an untrusted project file and refuse to run every shim.
 func probeEnv(s *sys.Session, scratch, home, runTmp, hexHome string) []string {
 	var env []string
 	seen := map[string]bool{}
@@ -472,7 +477,11 @@ func probeEnv(s *sys.Session, scratch, home, runTmp, hexHome string) []string {
 	if caller := s.Getenv("MISE_TRUSTED_CONFIG_PATHS"); caller != "" {
 		trusted += ":" + caller
 	}
-	env = append(env, "TMPDIR="+runTmp, "MISE_TRUSTED_CONFIG_PATHS="+trusted)
+	ceiling := filepath.Dir(scratch)
+	if dir := filepath.Dir(runTmp); dir != ceiling {
+		ceiling += ":" + dir
+	}
+	env = append(env, "TMPDIR="+runTmp, "MISE_TRUSTED_CONFIG_PATHS="+trusted, "MISE_CEILING_PATHS="+ceiling)
 	return append(env, "HOME="+home)
 }
 
