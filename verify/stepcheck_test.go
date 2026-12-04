@@ -146,6 +146,46 @@ func TestStepAnalysisOrdering(t *testing.T) {
 	}
 }
 
+func TestStepAnalysisNonLocalFixture(t *testing.T) {
+	for _, kind := range []string{"absolute", "parent-traversal"} {
+		t.Run(kind, func(t *testing.T) {
+			sandbox := t.TempDir()
+			root := filepath.Join(sandbox, "repo")
+			local := filepath.Join(root, "steps")
+			outside := filepath.Join(sandbox, "outside")
+			for _, target := range []string{local, outside} {
+				if err := os.MkdirAll(target, 0755); err != nil {
+					t.Fatal(err)
+				}
+				for _, name := range []string{"own.js", "other.js"} {
+					if err := os.WriteFile(filepath.Join(target, name), nil, 0644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			stepsDir := local
+			if kind == "parent-traversal" {
+				stepsDir = filepath.Join("..", "outside")
+			}
+			intent := &project.Intent{Acceptance: []string{
+				".kogen/intents/fixture/acceptance.feature",
+				filepath.ToSlash(stepsDir) + "/own.js",
+			}}
+			scenarios := []project.Scenario{{Steps: []project.Step{{Text: "fixture step"}}}}
+			own, files, texts := StepAnalysisIn(root, stepsDir, intent, scenarios)
+			if own != nil {
+				t.Errorf("own = %#v, want nil", own)
+			}
+			if files != nil {
+				t.Errorf("files = %#v, want nil", files)
+			}
+			if texts != nil {
+				t.Errorf("texts = %#v, want nil", texts)
+			}
+		})
+	}
+}
+
 func TestRunStepScriptResultChannel(t *testing.T) {
 	t.Parallel()
 	cucumber := prereq.Cucumber(t)
