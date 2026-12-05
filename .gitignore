@@ -1,5 +1,8 @@
 # npm dependencies of the real Cucumber and Quint the tests use.
 node_modules/
 
+# The cross-process lock of the automatic Cucumber install (prereq.Cucumber).
+testdata/tools/cucumber/.install.lock
+
 # Kogen's local, never-committed state (setup results, readiness evidence, runs).
 .kogen/local/

@@ -54,13 +54,6 @@ func moduleWithSubfolder(t *testing.T) (root, sub string) {
 	return root, sub
 }
 
-func TestCucumberMissingMessage(t *testing.T) {
-	want := "missing prerequisite: Cucumber is not installed; run the setup command: go run github.com/KogenAI/kogen-verification/cmd/setup-tools"
-	if CucumberMissing != want {
-		t.Fatalf("CucumberMissing = %q", CucumberMissing)
-	}
-}
-
 func TestCucumberFindsKogenCucumberFirst(t *testing.T) {
 	root, sub := moduleWithSubfolder(t)
 	standIn(t, filepath.Join(root, "testdata", "tools", "cucumber", "node_modules"))
@@ -95,13 +88,12 @@ func TestCucumberIgnoresAKogenCucumberFolderWithoutCucumber(t *testing.T) {
 	}
 }
 
-func TestCucumberFailsWithTheOneMessageWhenNothingHoldsIt(t *testing.T) {
-	_, sub := moduleWithSubfolder(t)
-	t.Setenv("KOGEN_CUCUMBER", t.TempDir())
-	chdir(t, sub)
+func TestCucumberReportsMissingModuleRoot(t *testing.T) {
+	t.Setenv("KOGEN_CUCUMBER", "")
+	chdir(t, t.TempDir())
 	r := &recorder{TB: t}
 	Cucumber(r)
-	if !r.failed || r.message != CucumberMissing {
-		t.Fatalf("failed = %v, message = %q; want the message %q", r.failed, r.message, CucumberMissing)
+	if !r.failed || !strings.Contains(r.message, "module root") || !strings.Contains(r.message, SetupCommand) {
+		t.Fatalf("failed = %v, message = %q; want missing module root and setup command", r.failed, r.message)
 	}
 }

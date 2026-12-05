@@ -10,14 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"path/filepath"
 
-	"github.com/KogenAI/kogen-verification/testdata/tools"
+	"github.com/KogenAI/kogen-verification/prereq"
 )
 
 var toolFolders = []string{"cucumber", "quint"}
-
-var pinnedFiles = []string{"package.json", "package-lock.json"}
 
 func main() {
 	if err := run(); err != nil {
@@ -28,7 +25,7 @@ func main() {
 
 func run() error {
 	for _, tool := range toolFolders {
-		if err := writeMissing(tool); err != nil {
+		if err := prereq.WriteMissing(".", tool); err != nil {
 			return fmt.Errorf("setup-tools: %w", err)
 		}
 	}
@@ -39,35 +36,6 @@ func run() error {
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("setup-tools: npm ci --prefix %s failed: %w", prefix, err)
-		}
-	}
-	return nil
-}
-
-// writeMissing writes the pinned files of one tool that the working directory does not have. An
-// existing regular file is kept; an existing target of any other kind (a directory, a named
-// pipe, symlink, ...) is an error naming the target.
-func writeMissing(tool string) error {
-	dir := filepath.Join("testdata", "tools", tool)
-	for _, name := range pinnedFiles {
-		target := filepath.Join(dir, name)
-		if info, err := os.Lstat(target); err == nil {
-			if !info.Mode().IsRegular() {
-				return fmt.Errorf("%s exists but is not a regular file (%s)", target, info.Mode().Type())
-			}
-			continue
-		} else if !os.IsNotExist(err) {
-			return err
-		}
-		data, err := tools.Files.ReadFile(path.Join(tool, name))
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(target, data, 0o644); err != nil {
-			return err
 		}
 	}
 	return nil

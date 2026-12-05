@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/KogenAI/kogen-verification/prereq"
 	"github.com/KogenAI/kogen-verification/testdata/tools"
 )
 
@@ -102,7 +103,7 @@ func TestWriteMissingKeepsExistingAndCopiesAbsent(t *testing.T) {
 			if err := os.WriteFile(existing, []byte("custom manifest"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := writeMissing(c.tool); err != nil {
+			if err := prereq.WriteMissing(".", c.tool); err != nil {
 				t.Fatal(err)
 			}
 			got, err := os.ReadFile(existing)

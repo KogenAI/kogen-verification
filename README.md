@@ -6,7 +6,7 @@ It is a component of [Kogen](https://github.com/KogenAI/kogen), which pins an ex
 
 ## Packages
 
-- `prereq`: the lookup of the installed Cucumber that tests use (`prereq.Cucumber`).
+- `prereq`: the lookup and guarded install of the Cucumber that tests use (`prereq.Cucumber`), and the pinned-file writer (`prereq.WriteMissing`).
 - `cmd/setup-tools`: the setup command that installs Cucumber and Quint for the tests.
 - `verify`: verification passes, readiness and feasibility checks, probes, the Cucumber and Quint tools, reports and evidence.
 
@@ -14,7 +14,7 @@ It is a component of [Kogen](https://github.com/KogenAI/kogen), which pins an ex
 
 ### Prerequisites
 
-Some tests run the real Cucumber and Quint. These are needed; run the setup command once, in the module root, to install them:
+Some tests run the real Cucumber and Quint. A test that needs Cucumber calls `prereq.Cucumber(t)` (package `github.com/KogenAI/kogen-verification/prereq`); when it cannot find an installed Cucumber it installs the pinned one itself, once, under the nearest module root — so a fresh clone, including a consumer in its own module, needs no manual step for Cucumber. Quint is not installed automatically: run the setup command once, in the module root, to install it, or to prepare both tools in advance:
 
 ```
 Go 1.27.2
@@ -23,7 +23,7 @@ setup command:
 go run github.com/KogenAI/kogen-verification/cmd/setup-tools
 ```
 
-A test that needs Cucumber and cannot find it fails with that instruction. A module that consumes this one calls `prereq.Cucumber(t)` (package `github.com/KogenAI/kogen-verification/prereq`) to find Cucumber, and runs the same command in its own module root.
+When the automatic Cucumber install cannot run (for example npm is not on PATH, or npm fails), the test fails with one message that names the npm command, what went wrong, and that setup command.
 
 Then run the checks:
 
