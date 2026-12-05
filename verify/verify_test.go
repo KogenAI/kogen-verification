@@ -702,3 +702,27 @@ func TestSerialPassPrintsALineWhenEachCommandEnds(t *testing.T) {
 		t.Fatalf("cc never ran: %q", stderr.String())
 	}
 }
+
+func TestPassCheckReadsTheBaseRevisionThroughTheMergeBase(t *testing.T) {
+	isolateTmp(t)
+	p := newProj(t)
+	p.git("branch", "-M", "main")
+	p.write("mix.lock", "base\n")
+	p.commit("lock at base")
+	p.write("mix.lock", "candidate\n") // uncommitted: the candidate tree differs from the base commit
+	out := p.trace("lock")
+	p.Config.Checks = []project.Check{{Name: "lock", Run: `git show "$(git merge-base HEAD main)":mix.lock > ` + shellQuote(out) + `; test "$(cat mix.lock)" = candidate`}}
+	s, _ := p.session()
+	pass, err := Run(context.Background(), s, p.input(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pass.Failing) != 0 {
+		t.Fatalf("failing = %v, checks = %+v", pass.Failing, pass.Checks)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "base lock read in the scratch copy", string(got), "base\n")
+}

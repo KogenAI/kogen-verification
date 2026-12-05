@@ -271,7 +271,7 @@ func verify(ctx context.Context, s *sys.Session, in Input, tr *passTrace) (Pass,
 	scratchMoved, red, err := func() ([]string, bool, error) {
 		scratch := sys.TmpPath("kogen-verify")
 		defer os.RemoveAll(scratch)
-		mat, err := repo.Materialize(before, scratch)
+		mat, err := repo.MaterializeOnBase(in.Start, before, scratch)
 		if err != nil {
 			return nil, false, tr.fail(causeTree, err)
 		}

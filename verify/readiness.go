@@ -371,7 +371,7 @@ func (r *Readiness) Check(ctx context.Context, s *sys.Session, slug string) (rea
 	defer os.RemoveAll(scratch)
 	var mat *git.Materialized
 	if err := r.Attempt.Observe("materialize", "git", func() (err error) {
-		mat, err = r.repo(s).Materialize(in.tree, scratch)
+		mat, err = r.repo(s).MaterializeOnBase(in.head, in.tree, scratch)
 		return err
 	}); err != nil {
 		return nil, err
