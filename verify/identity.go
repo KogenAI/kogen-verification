@@ -42,7 +42,7 @@ type checkIdentity struct {
 	Lockfiles   []identityLock
 	Environment identityEnvironment
 	Host        identityHost
-	// reuseEnvironment is the sorted [name, value] pairs left after dropping the per-attempt
+	// reuseEnvironment is the sorted [name, value] pairs left after dropping the per-session
 	// variables; it is set by snapshotIdentity and read by identityLogger.Log for reuse_sha256.
 	reuseEnvironment [][2]string
 }
@@ -97,12 +97,23 @@ func environmentValues(s *sys.Session, tools Tools) map[string]string {
 	return values
 }
 
-// perAttemptVariable reports whether the loop sets name differently for each attempt.
+// perAttemptVariable reports whether the loop or the launching session sets name differently
+// between attempts or sessions. Matching is case-sensitive: prefixes include the underscore and
+// exact names do not match suffixed variants.
 func perAttemptVariable(name string) bool {
-	return strings.HasPrefix(name, "KL_") || name == "KOGEN_ATTEMPT_ID" || name == "KOGEN_GENERATION"
+	for _, prefix := range []string{"KL_", "CODEX_", "GROK_", "SSH_"} {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	switch name {
+	case "KOGEN_ATTEMPT_ID", "KOGEN_GENERATION", "KOGEN_WORKER_STUDIO_TOKEN", "PWD", "OLDPWD", "SHLVL", "_", "TERM_SESSION_ID":
+		return true
+	}
+	return false
 }
 
-// reuseEnvironment lists the sorted [name, value] pairs without the per-attempt variables.
+// reuseEnvironment lists the sorted [name, value] pairs without the per-session variables.
 func reuseEnvironment(values map[string]string) [][2]string {
 	names := make([]string, 0, len(values))
 	for k := range values {
@@ -243,7 +254,7 @@ func snapshotIdentity(s *sys.Session, tools Tools, tree, dir string) checkIdenti
 }
 
 // ReuseSnapshot holds what the check reuse key hashes besides the command: the tree, the tool
-// probes, the lockfile hashes, the environment pairs without the per-attempt variables and the
+// probes, the lockfile hashes, the environment pairs without the per-session variables and the
 // host. Make it once per tree with NewReuseSnapshot; Key then only hashes.
 type ReuseSnapshot struct {
 	tree        string

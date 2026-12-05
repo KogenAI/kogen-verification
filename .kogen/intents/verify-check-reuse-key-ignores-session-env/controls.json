@@ -1,0 +1,81 @@
+{
+  "correct": {
+    "files": {
+      "verify/identity.go": {
+        "patch": "--- a/verify/identity.go\n+++ b/verify/identity.go\n@@ -97,12 +97,19 @@\n \treturn values\n }\n \n-// perAttemptVariable reports whether the loop sets name differently for each attempt.\n+// perAttemptVariable reports whether name carries attempt or session metadata\n+// that is excluded from the reuse key, not from the full check identity.\n func perAttemptVariable(name string) bool {\n-\treturn strings.HasPrefix(name, \"KL_\") || name == \"KOGEN_ATTEMPT_ID\" || name == \"KOGEN_GENERATION\"\n-}\n-\n-// reuseEnvironment lists the sorted [name, value] pairs without the per-attempt variables.\n+\tswitch name {\n+\tcase \"KOGEN_ATTEMPT_ID\", \"KOGEN_GENERATION\", \"KOGEN_WORKER_STUDIO_TOKEN\",\n+\t\t\"PWD\", \"OLDPWD\", \"SHLVL\", \"_\", \"TERM_SESSION_ID\":\n+\t\treturn true\n+\t}\n+\treturn strings.HasPrefix(name, \"KL_\") || strings.HasPrefix(name, \"CODEX_\") ||\n+\t\tstrings.HasPrefix(name, \"GROK_\") || strings.HasPrefix(name, \"SSH_\")\n+}\n+\n+// reuseEnvironment lists the sorted [name, value] pairs without attempt or session metadata.\n func reuseEnvironment(values map[string]string) [][2]string {\n \tnames := make([]string, 0, len(values))\n \tfor k := range values {\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "hashes TERM_SESSION_ID in reuse",
+      "scenario": "Per-session variables do not change the reuse key",
+      "step": "Then verify-check-reuse-key-ignores-session-env: adding only session variables preserves the key and logged reuse digest",
+      "files": {
+        "verify/identity.go": {
+          "patch": "--- a/verify/identity.go\n+++ b/verify/identity.go\n@@ -102,7 +102,7 @@\n func perAttemptVariable(name string) bool {\n \tswitch name {\n \tcase \"KOGEN_ATTEMPT_ID\", \"KOGEN_GENERATION\", \"KOGEN_WORKER_STUDIO_TOKEN\",\n-\t\t\"PWD\", \"OLDPWD\", \"SHLVL\", \"_\", \"TERM_SESSION_ID\":\n+\t\t\"PWD\", \"OLDPWD\", \"SHLVL\", \"_\":\n \t\treturn true\n \t}\n \treturn strings.HasPrefix(name, \"KL_\") || strings.HasPrefix(name, \"CODEX_\") ||\n"
+        }
+      }
+    },
+    {
+      "name": "drops all environment pairs in reuse",
+      "scenario": "Per-session variables do not change the reuse key",
+      "step": "Then verify-check-reuse-key-ignores-session-env: adding only session variables preserves the key and logged reuse digest",
+      "files": {
+        "verify/identity.go": {
+          "patch": "--- a/verify/identity.go\n+++ b/verify/identity.go\n@@ -113,7 +113,7 @@\n func reuseEnvironment(values map[string]string) [][2]string {\n \tnames := make([]string, 0, len(values))\n \tfor k := range values {\n-\t\tif !perAttemptVariable(k) {\n+\t\tif !perAttemptVariable(k) && k == \"\" {\n \t\t\tnames = append(names, k)\n \t\t}\n \t}\n"
+        }
+      }
+    },
+    {
+      "name": "logs full identity instead of reuse",
+      "scenario": "Per-session variables do not change the reuse key",
+      "step": "Then verify-check-reuse-key-ignores-session-env: adding only session variables preserves the key and logged reuse digest",
+      "files": {
+        "verify/identity.go": {
+          "patch": "--- a/verify/identity.go\n+++ b/verify/identity.go\n@@ -283,7 +283,7 @@\n \tif e[\"event\"] == \"command\" {\n \t\tcommand, _ := e[\"command\"].(string)\n \t\te[\"identity_sha256\"] = identityHash([]any{e[\"command\"], l.identity.Tree, l.identity.Tools, l.identity.Lockfiles, l.identity.Environment, l.identity.Host})\n-\t\te[\"reuse_sha256\"] = l.identity.reuseSnapshot().Key(command)\n+\t\te[\"reuse_sha256\"] = identityHash([]any{command, l.identity.Tree, l.identity.Tools, l.identity.Lockfiles, l.identity.Environment, l.identity.Host})\n \t}\n \tl.inner.Log(e)\n }\n"
+        }
+      }
+    },
+    {
+      "name": "drops all KOGEN_ names in reuse",
+      "scenario": "Every real input still changes the reuse key",
+      "step": "Then verify-check-reuse-key-ignores-session-env: changing each real input changes the key",
+      "files": {
+        "verify/identity.go": {
+          "patch": "--- a/verify/identity.go\n+++ b/verify/identity.go\n@@ -105,7 +105,7 @@\n \t\t\"PWD\", \"OLDPWD\", \"SHLVL\", \"_\", \"TERM_SESSION_ID\":\n \t\treturn true\n \t}\n-\treturn strings.HasPrefix(name, \"KL_\") || strings.HasPrefix(name, \"CODEX_\") ||\n+\treturn strings.HasPrefix(name, \"KOGEN_\") || strings.HasPrefix(name, \"KL_\") || strings.HasPrefix(name, \"CODEX_\") ||\n \t\tstrings.HasPrefix(name, \"GROK_\") || strings.HasPrefix(name, \"SSH_\")\n }\n \n"
+        }
+      }
+    },
+    {
+      "name": "omits tree from reuse",
+      "scenario": "Every real input still changes the reuse key",
+      "step": "Then verify-check-reuse-key-ignores-session-env: changing each real input changes the key",
+      "files": {
+        "verify/identity.go": {
+          "patch": "--- a/verify/identity.go\n+++ b/verify/identity.go\n@@ -267,7 +267,7 @@\n \n // Key is the reuse_sha256 a command event carries for command. It runs no probe and reads no file.\n func (r ReuseSnapshot) Key(command string) string {\n-\treturn identityHash([]any{command, r.tree, r.tools, r.lockfiles, r.environment, r.host})\n+\treturn identityHash([]any{command, r.tools, r.lockfiles, r.environment, r.host})\n }\n \n func (id checkIdentity) reuseSnapshot() ReuseSnapshot {\n"
+        }
+      }
+    },
+    {
+      "name": "includes acceptance report in collected environment",
+      "scenario": "The full check identity still changes with per-session variables",
+      "step": "Then verify-check-reuse-key-ignores-session-env: the full digest changes even though the reuse key stays equal",
+      "files": {
+        "verify/identity.go": {
+          "patch": "--- a/verify/identity.go\n+++ b/verify/identity.go\n@@ -91,7 +91,7 @@\n \tfor k, v := range tools.env() {\n \t\tvalues[k] = v\n \t}\n-\tfor _, k := range []string{\"KOGEN_STEP_RUN\", \"KOGEN_ACCEPTANCE_RUN\", \"KOGEN_CHECK_REPORT\", \"KOGEN_ACCEPTANCE_REPORT\"} {\n+\tfor _, k := range []string{\"KOGEN_STEP_RUN\", \"KOGEN_ACCEPTANCE_RUN\", \"KOGEN_CHECK_REPORT\"} {\n \t\tdelete(values, k)\n \t}\n \treturn values\n"
+        }
+      }
+    },
+    {
+      "name": "filters session environment from full identity",
+      "scenario": "The full check identity still changes with per-session variables",
+      "step": "Then verify-check-reuse-key-ignores-session-env: the full digest changes even though the reuse key stays equal",
+      "files": {
+        "verify/identity.go": {
+          "patch": "--- a/verify/identity.go\n+++ b/verify/identity.go\n@@ -135,7 +135,9 @@\n \tpath := values[\"PATH\"]\n \tnames := make([]string, 0, len(values))\n \tfor k := range values {\n-\t\tnames = append(names, k)\n+\t\tif !perAttemptVariable(k) {\n+\t\t\tnames = append(names, k)\n+\t\t}\n \t}\n \tsort.Strings(names)\n \tpairs := make([][2]string, 0, len(names))\n"
+        }
+      }
+    }
+  ]
+}
