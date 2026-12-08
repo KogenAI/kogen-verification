@@ -9,9 +9,17 @@ const goTestTimeoutPanic = "panic: test timed out after "
 // not authenticated in the verification environment.
 const modelAuthPhrase = "Check authentication and model access"
 
-// EnvFailure reports the first timeout, host resource or unauthenticated model tool
-// failure line from a nonzero check result, trimmed of surrounding whitespace. Zero
-// status or no match is none.
+// shellNotFoundSuffix ends the line a shell prints when it cannot find a named command,
+// as in "sh: 1: cargo: command not found".
+const shellNotFoundSuffix = ": command not found"
+
+// launcherNotFoundSuffix ends the line the process launcher prints when an executable
+// file is not in the search path, as in `exec: "cargo": executable file not found in $PATH`.
+const launcherNotFoundSuffix = `": executable file not found in $PATH`
+
+// EnvFailure reports the first timeout, host resource, unauthenticated model tool or
+// missing command failure line from a nonzero check result, trimmed of surrounding
+// whitespace. Zero status or no match is none.
 func EnvFailure(r CommandResult) (string, bool) {
 	if r.Status == 0 {
 		return "", false
@@ -39,6 +47,13 @@ func EnvFailure(r CommandResult) (string, bool) {
 			strings.Contains(line, "Out of memory: Killed process") ||
 			strings.Contains(line, "too many open files") ||
 			strings.Contains(line, modelAuthPhrase) {
+			return line, true
+		}
+		// The suffix follows the name of the command the shell could not find.
+		if prefix, ok := strings.CutSuffix(line, shellNotFoundSuffix); ok && prefix != "" {
+			return line, true
+		}
+		if strings.Contains(line, `exec: "`) && strings.HasSuffix(line, launcherNotFoundSuffix) {
 			return line, true
 		}
 	}

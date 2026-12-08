@@ -57,6 +57,17 @@ func TestEnvFailure(t *testing.T) {
 		{"timeout after a finished failing test", CommandResult{Status: 1, Output: "--- FAIL: TestOne (0.00s)\n    one_test.go:5: boom\nFAIL\nFAIL\texample.com/m\t0.100s\npanic: test timed out after 1s\n"}, "panic: test timed out after 1s"},
 		{"indented timeout after a finished failing test", CommandResult{Status: 1, Output: "--- FAIL: TestOne (0.00s)\n    one_test.go:5: boom\nFAIL\n  panic: test timed out after 1s\n"}, "panic: test timed out after 1s"},
 		{"not at the line start", CommandResult{Status: 1, Output: "log: panic: test timed out after 10m0s\n"}, ""},
+		{"shell command without prefix", CommandResult{Status: 127, Output: "cargo: command not found\n"}, "cargo: command not found"},
+		{"missing command name", CommandResult{Status: 127, Output: ": command not found\n"}, ""},
+		{"shell command not found", CommandResult{Status: 127, Output: "sh: 1: cargo: command not found\n"}, "sh: 1: cargo: command not found"},
+		{"bash line command not found", CommandResult{Status: 127, Output: "bash: line 1: cargo: command not found\n"}, "bash: line 1: cargo: command not found"},
+		{"padded other command name", CommandResult{Status: 127, Output: "  sh: 1: mise: command not found  \n"}, "sh: 1: mise: command not found"},
+		{"launcher after compiler output", CommandResult{Status: 1, Output: "main.go:3:1: syntax error\ncompiling ./pkg\nexec: \"cargo\": executable file not found in $PATH\n"}, "exec: \"cargo\": executable file not found in $PATH"},
+		{"launcher other command name", CommandResult{Status: 1, Output: "exec: \"quint\": executable file not found in $PATH\n"}, "exec: \"quint\": executable file not found in $PATH"},
+		{"zero shell command not found", CommandResult{Status: 0, Output: "bash: cargo: command not found\n"}, ""},
+		{"zero launcher", CommandResult{Status: 0, Output: "exec: \"cargo\": executable file not found in $PATH\n"}, ""},
+		{"shell line inside a failing test", CommandResult{Status: 1, Output: "--- FAIL: TestHelper (0.00s)\n    helper_test.go:12: sh: cargo: command not found\nFAIL\n"}, ""},
+		{"launcher line inside a failing test", CommandResult{Status: 1, Output: "--- FAIL: TestHelper (0.00s)\n    helper_test.go:12: exec: \"cargo\": executable file not found in $PATH\nFAIL\n"}, ""},
 	} {
 		got, ok := EnvFailure(c.result)
 		if got != c.want || ok != (c.want != "") {
