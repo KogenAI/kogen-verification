@@ -68,6 +68,15 @@ func TestEnvFailure(t *testing.T) {
 		{"zero launcher", CommandResult{Status: 0, Output: "exec: \"cargo\": executable file not found in $PATH\n"}, ""},
 		{"shell line inside a failing test", CommandResult{Status: 1, Output: "--- FAIL: TestHelper (0.00s)\n    helper_test.go:12: sh: cargo: command not found\nFAIL\n"}, ""},
 		{"launcher line inside a failing test", CommandResult{Status: 1, Output: "--- FAIL: TestHelper (0.00s)\n    helper_test.go:12: exec: \"cargo\": executable file not found in $PATH\nFAIL\n"}, ""},
+		{"name lookup failure", CommandResult{Status: 1, Output: "go: downloading example.com/m v1.0.0\n  dial tcp: lookup proxy.golang.org: no such host  \ndial tcp: lookup registry.npmjs.org: no such host\n"}, "dial tcp: lookup proxy.golang.org: no such host"},
+		{"npm name lookup failure", CommandResult{Status: 1, Output: "dial tcp: lookup registry.npmjs.org: no such host\n"}, "dial tcp: lookup registry.npmjs.org: no such host"},
+		{"connection reset", CommandResult{Status: 1, Output: "read tcp 10.0.0.2:5000->10.0.0.9:443: connection reset by peer\n"}, "read tcp 10.0.0.2:5000->10.0.0.9:443: connection reset by peer"},
+		{"connection refused", CommandResult{Status: 1, Output: "dial tcp 127.0.0.1:3128: connect: connection refused\n"}, "dial tcp 127.0.0.1:3128: connect: connection refused"},
+		{"dial timeout", CommandResult{Status: 1, Output: "Get \"https://proxy.golang.org/x/@v/list\": dial tcp 142.250.0.1:443: i/o timeout\n"}, "Get \"https://proxy.golang.org/x/@v/list\": dial tcp 142.250.0.1:443: i/o timeout"},
+		{"TLS handshake timeout", CommandResult{Status: 1, Output: "Get \"https://proxy.golang.org/x/@v/list\": net/http: TLS handshake timeout\n"}, "Get \"https://proxy.golang.org/x/@v/list\": net/http: TLS handshake timeout"},
+		{"zero network failure", CommandResult{Status: 0, Output: "dial tcp: lookup proxy.golang.org: no such host\n"}, ""},
+		{"quoted network failure", CommandResult{Status: 1, Output: "--- FAIL: TestFetch (0.00s)\n    fetch_test.go:14: want error containing \"no such host\", got nil\nFAIL\n"}, ""},
+		{"network failure after quote", CommandResult{Status: 1, Output: "--- FAIL: TestFetch (0.00s)\n    fetch_test.go:14: want error containing \"no such host\", got nil\nFAIL\ndial tcp: lookup proxy.golang.org: no such host\n"}, "dial tcp: lookup proxy.golang.org: no such host"},
 	} {
 		got, ok := EnvFailure(c.result)
 		if got != c.want || ok != (c.want != "") {

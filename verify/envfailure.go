@@ -17,9 +17,29 @@ const shellNotFoundSuffix = ": command not found"
 // file is not in the search path, as in `exec: "cargo": executable file not found in $PATH`.
 const launcherNotFoundSuffix = `": executable file not found in $PATH`
 
-// EnvFailure reports the first timeout, host resource, unauthenticated model tool or
-// missing command failure line from a nonzero check result, trimmed of surrounding
-// whitespace. Zero status or no match is none.
+// networkFailurePhrases are the texts printed when the host cannot reach a package or
+// module proxy while fetching dependencies: a failed name lookup, a refused or reset
+// connection, or a dial or TLS handshake timeout.
+var networkFailurePhrases = []string{
+	"no such host",
+	"connection refused",
+	"connection reset by peer",
+	"i/o timeout",
+	"TLS handshake timeout",
+}
+
+func containsAny(line string, phrases []string) bool {
+	for _, p := range phrases {
+		if strings.Contains(line, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// EnvFailure reports the first timeout, host resource, unauthenticated model tool,
+// dependency download network or missing command failure line from a nonzero check
+// result, trimmed of surrounding whitespace. Zero status or no match is none.
 func EnvFailure(r CommandResult) (string, bool) {
 	if r.Status == 0 {
 		return "", false
@@ -46,7 +66,8 @@ func EnvFailure(r CommandResult) (string, bool) {
 			strings.Contains(line, "out of memory") ||
 			strings.Contains(line, "Out of memory: Killed process") ||
 			strings.Contains(line, "too many open files") ||
-			strings.Contains(line, modelAuthPhrase) {
+			strings.Contains(line, modelAuthPhrase) ||
+			containsAny(line, networkFailurePhrases) {
 			return line, true
 		}
 		// The suffix follows the name of the command the shell could not find.
