@@ -33,6 +33,9 @@ var networkFailurePhrases = []string{
 	"Could not resolve host",
 	"Temporary failure in name resolution",
 	"Network is unreachable",
+	"getaddrinfo EAI_AGAIN",
+	"ETIMEDOUT",
+	"connect: no route to host",
 }
 
 // isDashNotFound reports whether line is "sh: ", a decimal number, ": ", a nonempty
