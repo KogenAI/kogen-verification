@@ -23,13 +23,16 @@ const launcherNotFoundSuffix = `": executable file not found in $PATH`
 
 // networkFailurePhrases are the texts printed when the host cannot reach a package or
 // module proxy while fetching dependencies: a failed name lookup, a refused or reset
-// connection, or a dial or TLS handshake timeout.
+// connection, a dial or TLS handshake timeout, or an unreachable network.
 var networkFailurePhrases = []string{
 	"no such host",
 	"connection refused",
 	"connection reset by peer",
 	"i/o timeout",
 	"TLS handshake timeout",
+	"Could not resolve host",
+	"Temporary failure in name resolution",
+	"Network is unreachable",
 }
 
 // isDashNotFound reports whether line is "sh: ", a decimal number, ": ", a nonempty
