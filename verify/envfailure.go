@@ -13,6 +13,10 @@ const modelAuthPhrase = "Check authentication and model access"
 // as in "sh: 1: cargo: command not found".
 const shellNotFoundSuffix = ": command not found"
 
+// dashNotFoundSuffix ends the line the dash shell (sh on Debian and Ubuntu) prints when it
+// cannot find a named command, as in "sh: 1: cargo: not found".
+const dashNotFoundSuffix = ": not found"
+
 // launcherNotFoundSuffix ends the line the process launcher prints when an executable
 // file is not in the search path, as in `exec: "cargo": executable file not found in $PATH`.
 const launcherNotFoundSuffix = `": executable file not found in $PATH`
@@ -26,6 +30,21 @@ var networkFailurePhrases = []string{
 	"connection reset by peer",
 	"i/o timeout",
 	"TLS handshake timeout",
+}
+
+// isDashNotFound reports whether line is "sh: ", a decimal number, ": ", a nonempty
+// command name and ": not found".
+func isDashNotFound(line string) bool {
+	rest, ok := strings.CutPrefix(line, "sh: ")
+	if !ok {
+		return false
+	}
+	num, rest, ok := strings.Cut(rest, ": ")
+	if !ok || num == "" || strings.Trim(num, "0123456789") != "" {
+		return false
+	}
+	name, ok := strings.CutSuffix(rest, dashNotFoundSuffix)
+	return ok && name != ""
 }
 
 func containsAny(line string, phrases []string) bool {
@@ -72,6 +91,9 @@ func EnvFailure(r CommandResult) (string, bool) {
 		}
 		// The suffix follows the name of the command the shell could not find.
 		if prefix, ok := strings.CutSuffix(line, shellNotFoundSuffix); ok && prefix != "" {
+			return line, true
+		}
+		if isDashNotFound(line) {
 			return line, true
 		}
 		if strings.Contains(line, `exec: "`) && strings.HasSuffix(line, launcherNotFoundSuffix) {
