@@ -8,25 +8,53 @@ import (
 )
 
 // A step that observes a test runner is checked against the runner's real output on the
-// unchanged tree. Two shaped-observer mistakes show in the failing step's message: it failed
-// although the minitest run it observed passed (the observer expected other summary wording), or
-// an anchored regular expression given as a literal -n/-i name filter made the run match nothing.
+// unchanged tree. The failing step's message can show that the run passed despite the
+// observer failing, tests were invalidated without running, or an anchored regular
+// expression given as a literal -n/-i name filter made the run match nothing.
 
 var (
 	// minitestSummaryRe is minitest's summary line: "N runs" under the default reporter, "N tests"
 	// under progress reporters.
 	minitestSummaryRe = regexp.MustCompile(`\b(\d+) (runs|tests), (\d+) assertions, (\d+) failures, (\d+) errors, (\d+) skips\b`)
+	// exunitSummaryRe includes optional counts of tests that did not run.
+	exunitSummaryRe = regexp.MustCompile(`\b(\d+) tests?, (\d+) failures?(?:, \d+ (?:invalid|skipped|excluded))*\b`)
 	// nameFilterRe is a name filter option of a "Run options:" line: a double-quoted value (as
 	// minitest quotes values with `$`, spaces and similar) or the next run of non-whitespace.
 	nameFilterRe = regexp.MustCompile(`(?:^|\s)(-n|-i|--name|--include)(?:\s+|=)(?:"([^"]*)"|(\S+))`)
 )
 
 // runnerObserver is the runner-observer result of a failed step's message, or "" when the
-// message shows no minitest summary, a summary with any failure, error or skip, or zero runs
-// with a plain name or a /…/ filter.
+// message shows neither a passing nor invalidated run, nor zero minitest runs
+// with an anchored literal name filter.
 func runnerObserver(msg string) string {
 	all := minitestSummaryRe.FindAllStringSubmatch(msg, -1)
 	if len(all) == 0 {
+		exunit := exunitSummaryRe.FindAllStringSubmatch(msg, -1)
+		if len(exunit) == 0 {
+			return ""
+		}
+		m := exunit[len(exunit)-1]
+		tests, _ := strconv.Atoi(m[1])
+		failures, _ := strconv.Atoi(m[2])
+		if failures != 0 {
+			return ""
+		}
+		invalid, skipped := 0, 0
+		for _, suffix := range strings.Split(m[0], ", ")[2:] {
+			fields := strings.Fields(suffix)
+			count, _ := strconv.Atoi(fields[0])
+			if fields[1] == "invalid" {
+				invalid += count
+			} else {
+				skipped += count
+			}
+		}
+		if invalid > 0 {
+			return fmt.Sprintf("the test runner invalidated %d tests so they did not run: %s", invalid, m[0])
+		}
+		if tests > 0 && skipped == 0 {
+			return "the step failed although the test runner reported a passing run: " + m[0]
+		}
 		return ""
 	}
 	m := all[len(all)-1]
