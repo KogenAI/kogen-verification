@@ -1,7 +1,7 @@
 // Steps of the golden update scenarios: a copy of this repository whose goldens are edited,
 // regenerated with the Go test flag -update (`go test ./... -update`) and checked again
 // without the flag. The documentation steps read this repository itself.
-const { Before, After, Given, When, Then } = require('@cucumber/cucumber');
+const { After, Given, When, Then } = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -25,12 +25,14 @@ const GOLDEN_TESTS = [
 const SKIPPED = new Set(['.git', 'node_modules']);
 const GO_TIMEOUT = 600 * 1000;
 
-Before(function () {
-  this.goldenDirs = [];
-});
+function ensureState(world) {
+  if (world.goldenDirs === undefined) world.goldenDirs = [];
+}
 
 After(function () {
-  for (const dir of this.goldenDirs) fs.rmSync(dir, { recursive: true, force: true });
+  if (this.goldenDirs) {
+    for (const dir of this.goldenDirs) fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function golden(root, name) {
@@ -67,6 +69,7 @@ function topLevel(output, verdict) {
 }
 
 Given('a copy of this repository', function () {
+  ensureState(this);
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'golden-update-')));
   this.goldenDirs.push(dir);
   const local = path.join('.kogen', 'local');
@@ -83,6 +86,7 @@ Given('a copy of this repository', function () {
 });
 
 Given('in the copy, the golden {string} has these replacements:', function (name, table) {
+  ensureState(this);
   let text = golden(this.copy, name).toString('utf8');
   for (const { from, to, places } of table.hashes()) {
     const n = text.split(from).length - 1;
@@ -94,18 +98,22 @@ Given('in the copy, the golden {string} has these replacements:', function (name
 });
 
 When('the golden tests run in the copy without the update flag', { timeout: GO_TIMEOUT }, function () {
+  ensureState(this);
   goTest(this, ['-run', 'Elixir', './...']);
 });
 
 When('the golden tests run in the copy with the update flag', { timeout: GO_TIMEOUT }, function () {
+  ensureState(this);
   goTest(this, ['-run', 'Elixir', './...', '-update']);
 });
 
 When('the whole test suite runs in the copy with the update flag', { timeout: 2 * GO_TIMEOUT }, function () {
+  ensureState(this);
   goTest(this, ['./...', '-update']);
 });
 
 Then('the run fails, and exactly these tests fail:', function (table) {
+  ensureState(this);
   const want = table.raw().map((row) => row[0]).sort();
   const failed = topLevel(this.run.output, 'FAIL').sort();
   assert.notEqual(this.run.status, 0, `${this.run.command} exited 0, want a failure of ${want.join(', ')}\n${tail(this.run.output)}`);
@@ -113,6 +121,7 @@ Then('the run fails, and exactly these tests fail:', function (table) {
 });
 
 Then('the run passes, with every golden test passing', function () {
+  ensureState(this);
   assert.equal(this.run.status, 0, `${this.run.command} exited ${this.run.status}, want 0; failed tests ${JSON.stringify(topLevel(this.run.output, 'FAIL'))}\n${tail(this.run.output)}`);
   const passed = new Set(topLevel(this.run.output, 'PASS'));
   const skipped = new Set(topLevel(this.run.output, 'SKIP'));
@@ -123,15 +132,18 @@ Then('the run passes, with every golden test passing', function () {
 });
 
 Then('the copy\'s golden {string} is unchanged since the replacements', function (name) {
+  ensureState(this);
   assert.equal(this.edited.name, name, `the scenario edited ${this.edited.name}, not ${name}`);
   sameBytes(name, golden(this.copy, name), this.edited.bytes);
 });
 
 Then('every golden in the copy is byte-for-byte the repository\'s', function () {
+  ensureState(this);
   for (const name of GOLDENS) sameBytes(name, golden(this.copy, name), this.repository[name]);
 });
 
 Then('the copy\'s goldens are the repository\'s, except that in {string} every {string} is {string}', function (name, from, to) {
+  ensureState(this);
   for (const other of GOLDENS) {
     const want = other === name
       ? Buffer.from(this.repository[name].toString('utf8').split(from).join(to), 'utf8')
@@ -141,6 +153,7 @@ Then('the copy\'s goldens are the repository\'s, except that in {string} every {
 });
 
 Then('a program that imports the verify package, without its tests, has no {string} flag', { timeout: GO_TIMEOUT }, function (flag) {
+  ensureState(this);
   const dir = path.join(this.copy, 'goldenflagprobe');
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, 'main.go'), `package main
@@ -172,12 +185,14 @@ func main() {
 });
 
 Then('the README documents {string} for the goldens in {string}', function (command, dir) {
+  ensureState(this);
   const readme = fs.readFileSync(path.join(REPO, 'README.md'), 'utf8');
   assert.ok(readme.includes(command), `README.md does not show the command ${command}`);
   assert.ok(readme.includes(dir), `README.md does not name ${dir}`);
 });
 
 Then('every golden in {string} is named in a comment of a Go test file in {string}', function (goldenDir, testDir) {
+  ensureState(this);
   const names = fs.readdirSync(path.join(REPO, goldenDir)).filter((f) => f.endsWith('.json')).sort();
   assert.deepEqual(names, [...GOLDENS], `${goldenDir} holds ${JSON.stringify(names)}`);
   const comments = fs.readdirSync(path.join(REPO, testDir))
@@ -190,6 +205,7 @@ Then('every golden in {string} is named in a comment of a Go test file in {strin
 });
 
 Then('the directory {string} holds no files', function (dir) {
+  ensureState(this);
   const full = path.join(REPO, dir);
   const files = fs.existsSync(full) ? fs.readdirSync(full, { recursive: true }) : [];
   assert.deepEqual(files, [], `${dir} still holds ${JSON.stringify(files)}`);

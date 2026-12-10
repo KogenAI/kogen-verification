@@ -1,7 +1,7 @@
 // Steps of the probe trust scenarios: a synthetic project whose tool configuration a fake
 // tool manager trusts only at the project's real location, run directly and as verify probes
 // through the harness features/steps/probetrust.go.
-const { Before, After, AfterAll, Given, When, Then, setDefaultTimeout } = require('@cucumber/cucumber');
+const { After, AfterAll, Given, When, Then, setDefaultTimeout } = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
 const { spawnSync, execFile } = require('node:child_process');
 const fs = require('node:fs');
@@ -68,20 +68,23 @@ AfterAll(function () {
   if (harnessDir) fs.rmSync(harnessDir, { recursive: true, force: true });
 });
 
-Before(function () {
-  this.dirs = [];
-  this.tmp = (prefix) => {
+function ensureState(world) {
+  if (world.dirs === undefined) world.dirs = [];
+  if (world.tmp === undefined) world.tmp = (prefix) => {
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
-    this.dirs.push(dir);
+    world.dirs.push(dir);
     return dir;
   };
-});
+}
 
 After(function () {
-  for (const dir of this.dirs) fs.rmSync(dir, { recursive: true, force: true });
+  if (this.dirs) {
+    for (const dir of this.dirs) fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 Given('a project whose tool configuration the tool manager trusts only at the project\'s own location', function () {
+  ensureState(this);
   this.root = this.tmp('probetrust-project-');
   fs.writeFileSync(path.join(this.root, '.mise.toml'), `greeting = "${GREETING}"\n`);
   fs.mkdirSync(path.join(this.root, 'features/steps'), { recursive: true });
@@ -98,16 +101,19 @@ function runIn(world, command, dir) {
 }
 
 When('the control {string} runs in the project with the caller\'s environment', function (command) {
+  ensureState(this);
   runIn(this, command, this.root);
 });
 
 When('the control {string} runs in a copy of the project elsewhere with the caller\'s environment', function (command) {
+  ensureState(this);
   const copy = path.join(this.tmp('probetrust-elsewhere-'), 'project');
   fs.cpSync(this.root, copy, { recursive: true });
   runIn(this, command, copy);
 });
 
 When('the control {string} runs as a probe of the project', async function (command) {
+  ensureState(this);
   await buildHarness();
   const r = spawnSync(harness, ['probe', this.root, command], { env: this.env, encoding: 'utf8' });
   assert.equal(r.status, 0, `probetrust probe ${this.root} ${command} failed: exit ${r.status}: ${r.stdout}${r.stderr}`);
@@ -117,6 +123,7 @@ When('the control {string} runs as a probe of the project', async function (comm
 });
 
 When('the control {string} runs as a probe of the project from a copy of the project elsewhere', async function (command) {
+  ensureState(this);
   await buildHarness();
   const copy = path.join(this.tmp('probetrust-elsewhere-'), 'project');
   fs.cpSync(this.root, copy, { recursive: true });
@@ -128,6 +135,7 @@ When('the control {string} runs as a probe of the project from a copy of the pro
 });
 
 When('the declared observer {string} whose good control {string} expects exit {int} and the output line {string} is executed for the project', async function (id, command, exit, line) {
+  ensureState(this);
   assert.equal(exit, 0, 'an observer good check expects exit 0');
   await buildHarness();
   const r = spawnSync(harness, ['execute', this.root, id, command, `${line}\n`], { env: this.env, encoding: 'utf8' });
@@ -136,20 +144,24 @@ When('the declared observer {string} whose good control {string} expects exit {i
 });
 
 Then('it exits {int} with the output line {string}', function (status, line) {
+  ensureState(this);
   const want = `${line}\n`;
   assert.deepEqual({ status: this.result.status, output: this.result.output }, { status, output: want },
     `${this.result.where}: exit ${this.result.status}, output ${JSON.stringify(this.result.output)}; want exit ${status}, output ${JSON.stringify(want)}`);
 });
 
 Then('it exits {int} with output containing {string}', function (status, text) {
+  ensureState(this);
   assert.ok(this.result.status === status && this.result.output.includes(text),
     `${this.result.where}: exit ${this.result.status}, output ${JSON.stringify(this.result.output)}; want exit ${status}, output containing ${JSON.stringify(text)}`);
 });
 
 Then('the declared evidence is met', function () {
+  ensureState(this);
   assert.equal(this.refusal, 'met\n', `want the declared evidence met; got: ${this.refusal}`);
 });
 
 Then('the declared evidence is refused with {string}', function (text) {
+  ensureState(this);
   assert.ok(this.refusal.includes(text), `want a refusal containing ${JSON.stringify(text)}; got: ${this.refusal}`);
 });
