@@ -31,6 +31,8 @@ Then run the checks:
 go build ./... && go vet ./... && go test -race -count=1 ./...
 ```
 
+Run `make check` before finishing a change.
+
 For inquiries, contact contact@kogen.dev.
 
 ### Goldens
