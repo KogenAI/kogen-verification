@@ -1,0 +1,37 @@
+{
+  "correct": {
+    "files": {
+      "verify/feasibility.go": {
+        "patch": "--- a/verify/feasibility.go\n+++ b/verify/feasibility.go\n@@ -343,8 +343,8 @@\n \t\t\t\t\t}\n \t\t\t\t}\n \t\t\t\tdetail := actualSummary(actual.Exit, actual.Output, expected.Exit) + \" \" + d.ID + \"/\" + expected.Name + \": expected \" + encode(d.raw[j]) + \"; actual \" + encode(got)\n-\t\t\t\tif shape && actual.TimedOut {\n-\t\t\t\t\tdetail = fmt.Sprintf(\"%s/%s: command exceeded the %d-second limit (observers: %v); \", d.ID, expected.Name, int(ProbeTimeout/time.Second), d.Observers) + detail\n+\t\t\t\tif actual.TimedOut {\n+\t\t\t\t\tdetail = fmt.Sprintf(\"probe %s/%s: command exceeded the %d-second limit (observers: %v); \", d.ID, expected.Name, int(ProbeTimeout/time.Second), d.Observers) + detail\n \t\t\t\t}\n \t\t\t\tproblems = append(problems, detail)\n \t\t\t}\n"
+      },
+      "verify/probe.go": {
+        "patch": "--- a/verify/probe.go\n+++ b/verify/probe.go\n@@ -325,7 +325,7 @@\n \t\t}\n \t}\n \tif errors.Is(err, sys.ErrTimeoutObservation) {\n-\t\treturn ProbeResult{}, fmt.Errorf(\"probe failed: the timeout observation failed, so the probe's result is unknown: %w\", err)\n+\t\treturn ProbeResult{}, fmt.Errorf(\"probe failed: the timeout observation failed at the probe time limit of %s, so the probe's result is unknown: %w\", ProbeTimeout, err)\n \t}\n \tif err != nil {\n \t\treturn ProbeResult{}, err\n"
+      },
+      "verify/candidate.go": {
+        "patch": "--- a/verify/candidate.go\n+++ b/verify/candidate.go\n@@ -130,7 +130,11 @@\n \tcmd.Stdout = stderr\n \tcmd.Stderr = stderr\n \tcmd.WaitDelay = 5 * time.Second\n-\treturn cmd.Run()\n+\terr := cmd.Run()\n+\tif ctx.Err() == context.DeadlineExceeded {\n+\t\treturn fmt.Errorf(\"candidate phase time limit of %s exceeded: %w\", candidatePhaseTimeout, ctx.Err())\n+\t}\n+\treturn err\n }\n \n func fileSHA256(path string) (string, error) {\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "limit not identified",
+      "scenario": "kogen-verification refuses a request because it reached a configured limit. Outcome: the refusal names the specific limit and its configured value; refusals that omit either are rejected. Reject an implementation that gives only a generic refusal without identifying the limiting value.",
+      "step": "Then refusals-name-their-limit: the refusal identifies the probe limit and its value as 300 seconds or 5 minutes",
+      "files": {
+        "verify/feasibility.go": {
+          "patch": "--- a/verify/feasibility.go\n+++ b/verify/feasibility.go\n@@ -344,7 +344,7 @@\n \t\t\t\t}\n \t\t\t\tdetail := actualSummary(actual.Exit, actual.Output, expected.Exit) + \" \" + d.ID + \"/\" + expected.Name + \": expected \" + encode(d.raw[j]) + \"; actual \" + encode(got)\n \t\t\t\tif actual.TimedOut {\n-\t\t\t\t\tdetail = fmt.Sprintf(\"probe %s/%s: command exceeded the %d-second limit (observers: %v); \", d.ID, expected.Name, int(ProbeTimeout/time.Second), d.Observers) + detail\n+\t\t\t\t\tdetail = fmt.Sprintf(\"%s/%s: command exceeded the %d-second limit (observers: %v); \", d.ID, expected.Name, int(ProbeTimeout/time.Second), d.Observers) + detail\n \t\t\t\t}\n \t\t\t\tproblems = append(problems, detail)\n \t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "limit value omitted",
+      "scenario": "kogen-verification refuses a request because it reached a configured limit. Outcome: the refusal names the specific limit and its configured value; refusals that omit either are rejected. Reject an implementation that gives only a generic refusal without identifying the limiting value.",
+      "step": "Then refusals-name-their-limit: the refusal identifies the probe limit and its value as 300 seconds or 5 minutes",
+      "files": {
+        "verify/feasibility.go": {
+          "patch": "--- a/verify/feasibility.go\n+++ b/verify/feasibility.go\n@@ -344,7 +344,7 @@\n \t\t\t\t}\n \t\t\t\tdetail := actualSummary(actual.Exit, actual.Output, expected.Exit) + \" \" + d.ID + \"/\" + expected.Name + \": expected \" + encode(d.raw[j]) + \"; actual \" + encode(got)\n \t\t\t\tif actual.TimedOut {\n-\t\t\t\t\tdetail = fmt.Sprintf(\"probe %s/%s: command exceeded the %d-second limit (observers: %v); \", d.ID, expected.Name, int(ProbeTimeout/time.Second), d.Observers) + detail\n+\t\t\t\t\tdetail = fmt.Sprintf(\"probe %s/%s: command exceeded its limit (observers: %v); \", d.ID, expected.Name, d.Observers) + detail\n \t\t\t\t}\n \t\t\t\tproblems = append(problems, detail)\n \t\t\t}\n"
+        }
+      }
+    }
+  ]
+}

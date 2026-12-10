@@ -325,7 +325,7 @@ func (pr Probe) Run(ctx context.Context, s *sys.Session) (ProbeResult, error) {
 		}
 	}
 	if errors.Is(err, sys.ErrTimeoutObservation) {
-		return ProbeResult{}, fmt.Errorf("probe failed: the timeout observation failed, so the probe's result is unknown: %w", err)
+		return ProbeResult{}, fmt.Errorf("probe failed: the timeout observation failed after the %s probe limit, so the probe's result is unknown: %w", ProbeTimeout, err)
 	}
 	if err != nil {
 		return ProbeResult{}, err

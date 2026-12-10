@@ -152,7 +152,12 @@ type stepTimeout struct {
 	stepTimes []timedEntry
 }
 
-func (e *stepTimeout) Error() string { return "step " + e.step.Name + " timed out" }
+func (e *stepTimeout) Error() string {
+	if e.unknown {
+		return fmt.Sprintf("step %s timed out at the %s step limit; process-group observation failed, so the result is unknown", e.step.Name, StepTimeout)
+	}
+	return fmt.Sprintf("step %s timed out at the %s step limit", e.step.Name, StepTimeout)
+}
 
 // run runs one command as the step named by ctx, bounded by the attempt's step timeout. A
 // step that exceeds the bound is stopped with its whole process group and returned as a

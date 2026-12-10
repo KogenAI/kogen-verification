@@ -343,8 +343,12 @@ func execute(ctx context.Context, s *sys.Session, tools Tools, root string, inte
 					}
 				}
 				detail := actualSummary(actual.Exit, actual.Output, expected.Exit) + " " + d.ID + "/" + expected.Name + ": expected " + encode(d.raw[j]) + "; actual " + encode(got)
-				if shape && actual.TimedOut {
-					detail = fmt.Sprintf("%s/%s: command exceeded the %d-second limit (observers: %v); ", d.ID, expected.Name, int(ProbeTimeout/time.Second), d.Observers) + detail
+				if actual.TimedOut {
+					if shape {
+						detail = fmt.Sprintf("%s/%s: command exceeded the %d-second probe limit (observers: %v); ", d.ID, expected.Name, int(ProbeTimeout/time.Second), d.Observers) + detail
+					} else {
+						detail = fmt.Sprintf("%s/%s: command exceeded the %d-second probe limit; ", d.ID, expected.Name, int(ProbeTimeout/time.Second)) + detail
+					}
 				}
 				problems = append(problems, detail)
 			}

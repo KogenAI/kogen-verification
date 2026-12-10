@@ -26,6 +26,9 @@ type candidatePhase struct {
 // candidatePhaseTimeout bounds one phase so that a hung candidate cannot hang the qualification.
 const candidatePhaseTimeout = 10 * time.Minute
 
+// candidatePhaseDeadline is contracted by focused tests only.
+var candidatePhaseDeadline = candidatePhaseTimeout
+
 // candidateReceipt is the receipt line printed after `candidate-build: landed`.
 type candidateReceipt struct {
 	BinarySHA256   string   `json:"binary_sha256"`
@@ -122,7 +125,7 @@ func candidateProjectArg(args []string) (string, bool) {
 }
 
 func runCandidatePhase(dir string, p candidatePhase, stderr io.Writer) error {
-	ctx, cancel := context.WithTimeout(context.Background(), candidatePhaseTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), candidatePhaseDeadline)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, p.prog, p.args...)
 	cmd.Dir = dir
@@ -130,7 +133,11 @@ func runCandidatePhase(dir string, p candidatePhase, stderr io.Writer) error {
 	cmd.Stdout = stderr
 	cmd.Stderr = stderr
 	cmd.WaitDelay = 5 * time.Second
-	return cmd.Run()
+	err := cmd.Run()
+	if err != nil && ctx.Err() == context.DeadlineExceeded {
+		return fmt.Errorf("%w (candidate phase timeout limit: %s)", err, candidatePhaseTimeout)
+	}
+	return err
 }
 
 func fileSHA256(path string) (string, error) {
