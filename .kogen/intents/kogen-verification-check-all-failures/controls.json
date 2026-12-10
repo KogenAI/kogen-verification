@@ -1,0 +1,58 @@
+{
+  "correct": {
+    "files": {
+      "Makefile": ".PHONY: check\n\ncheck:\n\tsh scripts/check.sh \\\n\t\t'test -z \"$$(gofmt -l .)\"' \\\n\t\t'go build ./...' \\\n\t\t'go vet ./...' \\\n\t\t'GOFLAGS=-trimpath go test ./...'\n",
+      "scripts/check.sh": "#!/bin/sh\n# Runs every command given as an argument, in order, even after one fails.\n# Prints the output of each failed command under \"== FAIL <command>\", then a\n# summary with one PASS or FAIL line per command.\n# Exits non-zero when any command failed.\n\ntmp=$(mktemp -d) || exit 1\ntrap 'rm -rf \"$tmp\"' EXIT\n\nstatus=0\ni=0\nfor cmd do\n  i=$((i + 1))\n  if ! sh -c \"$cmd\" >\"$tmp/$i.out\" 2>&1; then\n    : >\"$tmp/$i.fail\"\n    status=1\n  fi\ndone\n\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf '== FAIL %s\\n' \"$cmd\"\n    cat \"$tmp/$i.out\"\n    if [ -n \"$(tail -c 1 \"$tmp/$i.out\")\" ]; then\n      printf '\\n'\n    fi\n  fi\ndone\n\necho 'check summary:'\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf 'FAIL %s\\n' \"$cmd\"\n  else\n    printf 'PASS %s\\n' \"$cmd\"\n  fi\ndone\n\nexit \"$status\"\n"
+    }
+  },
+  "wrong": [
+    {
+      "name": "stops at the first failing command",
+      "scenario": "Later commands still run",
+      "step": "And kogen-verification-check-all-failures: the file \"ran-later\" exists in the temporary directory",
+      "files": {
+        "scripts/check.sh": "#!/bin/sh\ntmp=$(mktemp -d) || exit 1\ntrap 'rm -rf \"$tmp\"' EXIT\n\nstatus=0\ni=0\nfor cmd do\n  i=$((i + 1))\n  if ! sh -c \"$cmd\" >\"$tmp/$i.out\" 2>&1; then\n    : >\"$tmp/$i.fail\"\n    status=1\n    break\n  fi\ndone\n\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf '== FAIL %s\\n' \"$cmd\"\n    cat \"$tmp/$i.out\"\n  fi\ndone\n\necho 'check summary:'\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf 'FAIL %s\\n' \"$cmd\"\n  else\n    printf 'PASS %s\\n' \"$cmd\"\n  fi\ndone\n\nexit \"$status\"\n"
+      }
+    },
+    {
+      "name": "exits zero although commands failed",
+      "scenario": "Two failures shown together",
+      "step": "Then kogen-verification-check-all-failures: the run exits with a non-zero status",
+      "files": {
+        "scripts/check.sh": "#!/bin/sh\ntmp=$(mktemp -d) || exit 1\ntrap 'rm -rf \"$tmp\"' EXIT\n\ni=0\nfor cmd do\n  i=$((i + 1))\n  if ! sh -c \"$cmd\" >\"$tmp/$i.out\" 2>&1; then\n    : >\"$tmp/$i.fail\"\n  fi\ndone\n\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf '== FAIL %s\\n' \"$cmd\"\n    cat \"$tmp/$i.out\"\n  fi\ndone\n\necho 'check summary:'\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf 'FAIL %s\\n' \"$cmd\"\n  else\n    printf 'PASS %s\\n' \"$cmd\"\n  fi\ndone\n\nexit 0\n"
+      }
+    },
+    {
+      "name": "does not print the output of a failed command",
+      "scenario": "Two failures shown together",
+      "step": "And kogen-verification-check-all-failures: the output above the summary shows \"== FAIL echo boom-one; exit 1\" followed by \"boom-one\"",
+      "files": {
+        "scripts/check.sh": "#!/bin/sh\ntmp=$(mktemp -d) || exit 1\ntrap 'rm -rf \"$tmp\"' EXIT\n\nstatus=0\ni=0\nfor cmd do\n  i=$((i + 1))\n  if ! sh -c \"$cmd\" >\"$tmp/$i.out\" 2>&1; then\n    : >\"$tmp/$i.fail\"\n    status=1\n  fi\ndone\n\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf '== FAIL %s\\n' \"$cmd\"\n  fi\ndone\n\necho 'check summary:'\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf 'FAIL %s\\n' \"$cmd\"\n  else\n    printf 'PASS %s\\n' \"$cmd\"\n  fi\ndone\n\nexit \"$status\"\n"
+      }
+    },
+    {
+      "name": "prints the failed output below the summary",
+      "scenario": "Two failures shown together",
+      "step": "And kogen-verification-check-all-failures: the output above the summary shows \"== FAIL echo boom-two >&2; exit 2\" followed by \"boom-two\"",
+      "files": {
+        "scripts/check.sh": "#!/bin/sh\ntmp=$(mktemp -d) || exit 1\ntrap 'rm -rf \"$tmp\"' EXIT\n\nstatus=0\ni=0\nfor cmd do\n  i=$((i + 1))\n  if ! sh -c \"$cmd\" >\"$tmp/$i.out\" 2>&1; then\n    : >\"$tmp/$i.fail\"\n    status=1\n  fi\ndone\n\necho 'check summary:'\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf 'FAIL %s\\n' \"$cmd\"\n  else\n    printf 'PASS %s\\n' \"$cmd\"\n  fi\ndone\n\ni=0\nfor cmd do\n  i=$((i + 1))\n  if [ -e \"$tmp/$i.fail\" ]; then\n    printf '== FAIL %s\\n' \"$cmd\"\n    cat \"$tmp/$i.out\"\n  fi\ndone\n\nexit \"$status\"\n"
+      }
+    },
+    {
+      "name": "Makefile keeps the old stop-at-first-failure recipe",
+      "scenario": "All pass",
+      "step": "And kogen-verification-check-all-failures: the summary lists every command as PASS in order:",
+      "files": {
+        "Makefile": ".PHONY: check\n\ncheck:\n\ttest -z \"$$(gofmt -l .)\"\n\tgo build ./...\n\tgo vet ./...\n\tGOFLAGS=-trimpath go test ./...\n"
+      }
+    },
+    {
+      "name": "Makefile runs the commands in a different order",
+      "scenario": "All pass",
+      "step": "And kogen-verification-check-all-failures: the summary lists every command as PASS in order:",
+      "files": {
+        "Makefile": ".PHONY: check\n\ncheck:\n\tsh scripts/check.sh \\\n\t\t'test -z \"$$(gofmt -l .)\"' \\\n\t\t'go vet ./...' \\\n\t\t'go build ./...' \\\n\t\t'GOFLAGS=-trimpath go test ./...'\n"
+      }
+    }
+  ]
+}
